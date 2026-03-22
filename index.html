@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Expense Tracker</title>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Three.js -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="header">
+            <div>
+                <h1>Smart Expense Tracker</h1>
+                <p class="subtitle" id="profile-display">AI-powered insights for your daily spending</p>
+            </div>
+            <div class="settings-bar">
+                <div class="setting-input">
+                    <label for="profile-mode">Mode:</label>
+                    <select id="profile-mode">
+                        <option value="Student">Student</option>
+                        <option value="Working">Working</option>
+                    </select>
+                </div>
+                <div class="setting-input">
+                    <label for="savings-goal">Save Goal:</label>
+                    <input type="number" id="savings-goal" placeholder="₹0">
+                </div>
+                <div class="setting-input">
+                    <label for="monthly-budget">Budget:</label>
+                    <input type="number" id="monthly-budget" placeholder="₹0">
+                </div>
+            </div>
+        </header>
+
+        <!-- Time Travel Slider -->
+        <div class="time-travel-bar">
+            <span id="time-travel-label">Time Travel Engine ⏳ (Viewing: All Time)</span>
+            <input type="range" id="time-slider" min="0" max="100" value="100" title="Scrub to travel back in spending history">
+        </div>
+
+        <!-- Hero Stats (First Impression) -->
+        <div class="summary-cards" style="grid-template-columns: repeat(3, 1fr);">
+            <div class="card">
+                <h3>Total Spent</h3>
+                <div id="total-spent" class="amount" data-val="0">₹0</div>
+            </div>
+            <div class="card">
+                <h3>Budget Left</h3>
+                <div id="budget-remaining" class="amount" data-val="0">₹0</div>
+            </div>
+            <div class="card highlight-card">
+                <h3>Daily Safe Limit ✨</h3>
+                <div id="safe-limit" class="amount highlight-text" data-val="0">₹0</div>
+            </div>
+        </div>
+
+        <!-- Row 2: Analytical Hero Cards -->
+        <div class="summary-cards" style="grid-template-columns: repeat(3, 1fr); margin-top: -0.5rem;">
+            <!-- Burn Rate -->
+            <div class="card" style="border: 1px solid rgba(239, 68, 68, 0.3); background: rgba(239, 68, 68, 0.05);">
+                <h3>Money Burn Rate 🔥</h3>
+                <div id="burn-rate" class="amount" style="color: #ef4444;" data-val="0">₹0 <span style="font-size:1rem; color:#94a3b8;">/ day</span></div>
+                <div style="width: 100%; height: 6px; background: rgba(255,255,255,0.1); border-radius: 4px; margin-top: 10px; overflow: hidden;">
+                    <div id="fuel-bar" style="height: 100%; width: 50%; background: linear-gradient(90deg, #f59e0b, #ef4444); transition: width 0.5s;"></div>
+                </div>
+            </div>
+
+            <!-- Financial Risk Score -->
+            <div class="card" style="display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px;">
+                <h3>Financial Risk Score</h3>
+                <div style="position:relative; width:80px; height:80px;">
+                    <svg viewBox="0 0 64 64" style="width:80px; height:80px; transform:rotate(-90deg);">
+                        <circle cx="32" cy="32" r="28" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="6"/>
+                        <circle id="risk-ring-fill" cx="32" cy="32" r="28" fill="none" stroke="#10b981" stroke-width="6"
+                            stroke-dasharray="176" stroke-dashoffset="176" style="transition: stroke-dashoffset 1s ease, stroke 0.5s ease;"/>
+                    </svg>
+                    <div style="position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;">
+                        <span id="risk-score-value" style="font-size:1.2rem; font-weight:800; color:white;">0%</span>
+                    </div>
+                </div>
+                <div id="risk-score-label" style="font-size:0.85rem; font-weight:600; color:#10b981;">Safe</div>
+            </div>
+
+            <!-- Life Impact Mode -->
+            <div class="card" style="background: linear-gradient(135deg, rgba(16, 185, 129, 0.08), rgba(99, 102, 241, 0.08)); border: 1px solid rgba(16, 185, 129, 0.25);">
+                <h3>📅 Life Impact (Annual)</h3>
+                <div id="life-impact-value" class="amount" style="color: #10b981;">₹0</div>
+                <div id="life-impact-label" style="font-size:0.85rem; color:#94a3b8; margin-top:6px;">Set a budget to see your projection</div>
+            </div>
+        </div>
+
+        <!-- Budget Progress indicator -->
+        <div class="progress-bar-container">
+            <div id="budget-progress" class="progress-bar"></div>
+        </div>
+
+        <!-- 3D City Container (The Hero Element) -->
+        <div class="panel wide-panel" style="margin-bottom: 2rem; position: relative;">
+            <h2 style="margin-bottom: 0.5rem;">The Financial City <span style="font-size: 0.85rem; font-weight: normal; color:var(--text-muted);">Watch your spending landscape grow</span></h2>
+            <div id="city-container" style="height: 400px; width: 100%; border-radius: 12px; overflow: hidden; position: relative;">
+                <!-- 3D Canvas will be injected here -->
+                
+                <!-- 3D Click Interaction Panel -->
+                <div id="city-detail-panel" style="position:absolute; top:1rem; right:1rem; width: 230px; background: rgba(10, 12, 20, 0.92); backdrop-filter: blur(14px); border: 1px solid var(--accent); border-radius: 14px; padding: 16px; display:none; flex-direction: column; z-index: 20; box-shadow: 0 0 30px rgba(99, 102, 241, 0.3);">
+                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                        <h3 id="cd-title" style="margin:0; color:#a5b4fc; font-size: 1.05rem;">Category Name</h3>
+                        <button onclick="document.getElementById('city-detail-panel').style.display='none'" style="background:none;border:none;color:#94a3b8;cursor:pointer;font-size:1.2rem;line-height:1;">✕</button>
+                    </div>
+                    <div style="font-size: 1.8rem; font-weight:bold; color:white; margin-bottom: 10px;" id="cd-amount">₹0</div>
+                    <div id="cd-transactions" style="font-size: 0.85rem; color:#94a3b8; max-height: 100px; overflow-y: auto; margin-bottom:12px;"></div>
+                    <button id="cd-whatif-btn" onclick="applyWhatIfFromCity()" style="width:100%; padding:9px; background: linear-gradient(135deg,#6366f1,#8b5cf6); border:none; border-radius:8px; color:white; font-weight:600; cursor:pointer; font-size:0.88rem; letter-spacing:0.3px;">💡 What if I reduce by 20%?</button>
+                </div>
+            </div>
+            <div id="danger-overlay" style="position:absolute; top:50%; left:50%; transform:translate(-50%, -50%); color:#ef4444; font-size:4rem; text-align:center; font-weight:800; text-shadow:0 0 40px #ef4444; display:none; pointer-events:none; z-index:10; line-height:1.1;">⚠️ FINANCIAL COLLAPSE<br>IMMINENT</div>
+        </div>
+
+        <!-- 🔮 What-If Simulator -->
+        <div class="panel what-if-panel" style="margin-bottom: 2rem; background: linear-gradient(135deg, rgba(139, 92, 246, 0.1), rgba(14, 165, 233, 0.1)); border: 1px solid rgba(139, 92, 246, 0.3);">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px;">
+                <div>
+                    <h2 style="margin: 0; display:flex; align-items:center; gap:8px;">🔮 What-If Simulator</h2>
+                    <p style="margin: 5px 0 0 0; font-size: 0.9rem; color: #a5b4fc;">Drag the slider to test fake futures. How does changing a category shift your city and your daily safe limit?</p>
+                </div>
+                <div style="display: flex; gap: 15px; align-items: center; flex: 1; max-width: 500px;">
+                    <select id="whatif-category" style="padding: 8px 12px; border-radius: 8px; background: rgba(0,0,0,0.5); border: 1px solid var(--accent); color: white;">
+                        <option value="Food">Food & Dining</option>
+                        <option value="Shopping">Shopping</option>
+                        <option value="Travel">Travel</option>
+                        <option value="Entertainment">Entertainment</option>
+                    </select>
+                    <div style="flex: 1; display:flex; flex-direction:column;">
+                        <div style="display:flex; justify-content:space-between; font-size:0.85rem; color:#a5b4fc; margin-bottom:5px;">
+                            <span>Decrease -100%</span>
+                            <span id="whatif-readout" style="color:white; font-weight:bold;">Normal (0%)</span>
+                            <span>+100% Increase</span>
+                        </div>
+                        <input type="range" id="whatif-slider" min="0" max="200" value="100" style="width: 100%;">
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Alerts Section -->
+        <div id="alert-banner" class="alert-banner hidden">
+            <span id="alert-icon">⚠️</span>
+            <span id="alert-message">Alert message here</span>
+        </div>
+
+        <!-- Add Expense Input -->
+        <div class="panel form-panel" style="margin-bottom: 2rem;">
+            <h2>
+                Add Expense 
+                <button type="button" id="voice-btn" class="voice-btn" title="Click and say: 'Spent 500 on food'">🎙️</button>
+                <span id="voice-status" class="voice-status" style="font-size: 0.9rem; margin-left: 10px; color:#a5b4fc;">Speak now...</span>
+            </h2>
+            <form id="expense-form" style="display:flex; gap:15px; flex-wrap:wrap; align-items:end; margin-top:1rem;">
+                <div class="form-group" style="flex:1;">
+                    <label for="amount">Amount (₹)</label>
+                    <input type="number" id="amount" required min="1" step="0.01">
+                </div>
+                <div class="form-group" style="flex:2;">
+                    <label for="category">Category</label>
+                    <select id="category" required>
+                        <option value="" disabled selected>Select Category</option>
+                        <option value="Food">Food & Dining</option>
+                        <option value="Travel">Travel & Commute</option>
+                        <option value="Shopping">Shopping</option>
+                        <option value="Entertainment">Entertainment</option>
+                        <option value="Bills">Bills & Utilities</option>
+                        <option value="Health">Health & Fitness</option>
+                        <option value="Other">Other</option>
+                    </select>
+                </div>
+                <div class="form-group" style="flex:1;">
+                    <label for="date">Date</label>
+                    <input type="date" id="date" required>
+                </div>
+                <button type="submit" class="btn-primary" style="height:fit-content; padding: 12px 20px;">Save</button>
+            </form>
+        </div>
+
+        <!-- Deep Dive Analytics (Hidden Complexity) -->
+        <details class="analytics-accordion">
+            <summary>View Deep Dive Analytics & Insights 📊</summary>
+            
+            <div class="summary-cards" style="margin-top: 1rem;">
+                <div class="card insight-card" id="personality-card">
+                    <h3>Spending Personality</h3>
+                    <h2 id="personality-title" style="font-size:1.4rem;">Analyzing...</h2>
+                    <small class="prediction-info" id="personality-desc">Add more data</small>
+                </div>
+                <div class="card insight-card">
+                    <h3>Goal Forecast</h3>
+                    <h2 id="predicted-savings" style="font-size:1.4rem;">₹0</h2>
+                    <small class="prediction-info" id="savings-status">Calculating...</small>
+                </div>
+                <div class="card insight-card warning-bg">
+                    <h3>Behavior Insight</h3>
+                    <h2 id="insight-title" style="font-size:1.2rem;">Gathering data...</h2>
+                </div>
+            </div>
+
+            <div class="main-grid" style="margin-top: 1.5rem;">
+                <div class="panel chart-panel">
+                    <h2>Spending by Category</h2>
+                    <div class="chart-container">
+                        <canvas id="category-chart"></canvas>
+                    </div>
+                </div>
+
+                <div class="panel chart-panel">
+                    <h2>Daily Spending Trend</h2>
+                    <div class="chart-container">
+                        <canvas id="daily-chart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div class="panel history-panel wide-panel" style="margin-top: 1.5rem;">
+                <h2>Historical Log</h2>
+                <div class="history-list" id="history-list">
+                    <!-- JS Injected -->
+                </div>
+            </div>
+        </details>
+    </div>
+    
+    <!-- Scripts: Load modules first, app.js last as orchestrator -->
+    <script src="3d-engine.js"></script>
+    <script src="ui.js"></script>
+    <script src="analytics.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
