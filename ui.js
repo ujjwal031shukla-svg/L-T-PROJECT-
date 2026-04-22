@@ -28,26 +28,39 @@ function updateNumberUI(el, from, to, skipCurrency = false) {
     requestAnimationFrame(step);
 }
 
+// Category emoji map
+const CAT_EMOJI = {
+    'Food': '🍽️', 'Travel': '🚗', 'Shopping': '🛍️',
+    'Entertainment': '🎬', 'Bills': '⚡', 'Health': '💊', 'Other': '📦'
+};
+
 function renderHistory(dataSet) {
     const historyList = document.getElementById('history-list');
+    const historyCount = document.getElementById('history-count');
     if (!historyList) return;
     historyList.innerHTML = '';
+    if (historyCount) historyCount.textContent = dataSet.length + ' transactions';
+
     if (dataSet.length === 0) {
-        historyList.innerHTML = '<div class="empty-state">No expenses to show in this timeframe.</div>';
+        historyList.innerHTML = `<div class="empty-state"><span class="empty-state-icon">📭</span>No expenses to show in this timeframe.</div>`;
         return;
     }
     dataSet.forEach(exp => {
         const item = document.createElement('div');
         item.className = 'expense-item';
-        const formattedDate = new Date(exp.date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        const formattedDate = new Date(exp.date).toLocaleDateString('en-IN', { month: 'short', day: 'numeric', year: 'numeric' });
+        const emoji = CAT_EMOJI[exp.category] || '📦';
         item.innerHTML = `
             <div class="expense-info">
-                <span class="expense-category">${exp.category}</span>
-                <span class="expense-date">${formattedDate}</span>
+                <div class="expense-emoji">${emoji}</div>
+                <div class="expense-details">
+                    <div class="expense-category">${exp.category}</div>
+                    <div class="expense-date">${formattedDate}</div>
+                </div>
             </div>
-            <div class="expense-amount-wrap">
+            <div class="expense-right">
                 <span class="expense-amount">${formatCurrency(exp.amount)}</span>
-                <button class="delete-btn" onclick="deleteExpense('${exp.id}')">✕</button>
+                <button class="delete-btn" onclick="deleteExpense('${exp.id}')" title="Delete">✕</button>
             </div>
         `;
         historyList.appendChild(item);

@@ -1,5 +1,5 @@
-// API Base URL
-const API_URL = 'http://localhost:3000/api';
+// API Base URL (Relative for robustness)
+const CORE_API_URL = '/api';
 
 // State Management
 let expenses = []; // Chronological full array from DB (newest first)
@@ -15,6 +15,46 @@ const alertMessage = document.getElementById('alert-message');
 const alertIcon = document.getElementById('alert-icon');
 const historyList = document.getElementById('history-list');
 const progressBar = document.getElementById('budget-progress');
+const userGreeting = document.getElementById('user-greeting');
+
+// Auth Utilities
+const getAuthHeaders = () => {
+    const token = localStorage.getItem('token');
+    return {
+        'Content-Type': 'application/json',
+        'x-auth-token': token || ''
+    };
+};
+
+async function authorizedFetch(url, options = {}) {
+    const headers = getAuthHeaders();
+    const finalOptions = {
+        ...options,
+        headers: { ...headers, ...options.headers }
+    };
+
+    try {
+        if (window.location.protocol === 'file:') {
+            throw new Error("Running from local file. Open http://localhost:3000 instead.");
+        }
+
+        const response = await fetch(url, finalOptions);
+        
+        if (response.status === 401) {
+            console.warn('Unauthorized! Redirecting to login...');
+            localStorage.removeItem('token');
+            localStorage.removeItem('username');
+            window.location.href = 'login.html';
+            return null;
+        }
+        
+        return response;
+    } catch (err) {
+        console.error(`Fetch error for ${url}:`, err);
+        showApiError(`Network failure: ${err.message}`);
+        return null;
+    }
+}
 
 const expenseForm = document.getElementById('expense-form');
 const budgetInput = document.getElementById('monthly-budget');
@@ -37,23 +77,104 @@ const whatifReadout = document.getElementById('whatif-readout');
 
 let whatIfMultiplier = 1.0; 
 
+function formatCurrency(amount) {
+    return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(amount);
+}
+
+function getFilteredExpenses() {
+    if (!expenses) return [];
+    if (!timeSlider) return expenses;
+    const count = parseInt(timeSlider.value);
+    return expenses.slice(0, count);
+}
+
+function setupTimeSlider() {
+    if (!timeSlider) return;
+    timeSlider.max = expenses.length > 0 ? expenses.length : 1;
+    timeSlider.value = expenses.length;
+}
+
+function logBootMessage(msg) {
+    console.log(`[BOOT] ${msg}`);
+    const logs = document.getElementById('boot-logs');
+    if (logs) {
+        const line = document.createElement('div');
+        line.innerText = `> ${msg}`;
+        logs.prepend(line);
+    }
+}
+
 // Initialize App
 async function init() {
-    document.getElementById('date').valueAsDate = new Date();
-    totalSpentEl.innerText = 'Loading...';
+    logBootMessage("Booting Intelligence...");
+    initCinematicLoading();
     
-    // Init 3D City Engine
+    // Set greeting
+    const name = localStorage.getItem('username') || 'operative';
+    if (userGreeting) userGreeting.innerText = `Welcome back, ${name}.`;
+
+    const dateEl = document.getElementById('date');
+    if (dateEl) dateEl.valueAsDate = new Date();
+    
+    logBootMessage("Initializing 3D City Architecture...");
     if (window.init3DCity) {
         window.init3DCity('city-container');
     }
 
-    await fetchData();
+    try {
+        logBootMessage("Fetching encrypted user data...");
+        await fetchData();
+        logBootMessage("Access patterns verified.");
+    } catch(err) {
+        logBootMessage("Warning: Boot degradation detected.");
+        console.error("🛑 Boot Error:", err);
+    }
+}
+window.init = init;
+
+function initCinematicLoading() {
+    const loader = document.getElementById('cinematic-loader');
+    const bar = document.getElementById('loader-bar');
+    const status = document.getElementById('loader-status');
+    if (!loader) return;
+
+    // EMERGENCY FAIL-SAFE: If the loader is still there after 5 seconds, kill it.
+    setTimeout(() => {
+        if (loader.style.display !== 'none') {
+            console.warn('Loader Fail-safe triggered.');
+            loader.style.display = 'none';
+        }
+    }, 5000);
+
+    let progress = 0;
+    const interval = setInterval(() => {
+        progress += Math.random() * 25 + 5; // Even faster random progress
+        if (progress > 100) progress = 100;
+        
+        if (bar) bar.style.width = `${progress}%`;
+        
+        if (progress > 20 && progress < 50) status.innerText = 'SCANNING IDENTITY...';
+        if (progress >= 50 && progress < 80) status.innerText = 'AUTHORIZING...';
+        if (progress >= 80) status.innerText = 'ACCESS GRANTED';
+
+        if (progress === 100) {
+            clearInterval(interval);
+            setTimeout(() => {
+                loader.style.opacity = '0';
+                loader.style.transition = 'opacity 0.4s ease';
+                setTimeout(() => {
+                    loader.style.display = 'none';
+                    if (window.triggerCityRise) window.triggerCityRise();
+                }, 400);
+            }, 100);
+        }
+    }, 50);
 }
 
 async function fetchData() {
     try {
-        const setRes = await fetch(`${API_URL}/settings`);
-        if (!setRes.ok) throw new Error("Settings API failed");
+        const setRes = await authorizedFetch(`${CORE_API_URL}/settings`);
+        if (!setRes || !setRes.ok) throw new Error("Settings API failed");
         settings = await setRes.json();
         localStorage.setItem('expense_settings_cache', JSON.stringify(settings));
     } catch(err) {
@@ -68,8 +189,8 @@ async function fetchData() {
     modeInput.value = settings.mode;
 
     try {
-        const expRes = await fetch(`${API_URL}/expenses`);
-        if (!expRes.ok) throw new Error("Expenses API failed");
+        const expRes = await authorizedFetch(`${CORE_API_URL}/expenses`);
+        if (!expRes || !expRes.ok) throw new Error("Expenses API failed");
         expenses = await expRes.json();
         localStorage.setItem('expense_data_cache', JSON.stringify(expenses));
     } catch (err) {
@@ -97,17 +218,16 @@ expenseForm.addEventListener('submit', async (e) => {
     const expensePayload = { amount, category, date };
 
     try {
-        const res = await fetch(`${API_URL}/expenses`, {
+        const res = await authorizedFetch(`${CORE_API_URL}/expenses`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(expensePayload)
         });
 
-        if (res.ok) {
+        if (res && res.ok) {
             const newExpense = await res.json();
             expenses.unshift(newExpense);
             localStorage.setItem('expense_data_cache', JSON.stringify(expenses));
-        } else {
+        } else if (res) {
             throw new Error();
         }
     } catch (err) {
@@ -138,7 +258,10 @@ function triggerSettingsSave() {
     clearTimeout(saveTimeout);
     saveTimeout = setTimeout(async () => {
         try {
-            await fetch(`${API_URL}/settings`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(settings) });
+            await authorizedFetch(`${CORE_API_URL}/settings`, { 
+                method: 'PUT', 
+                body: JSON.stringify(settings) 
+            });
         } catch (err) { console.error('Failed to save settings:', err); }
     }, 800);
 }
@@ -148,22 +271,30 @@ goalInput.addEventListener('input', triggerSettingsSave);
 modeInput.addEventListener('change', triggerSettingsSave);
 
 // Delete Expense
-async function deleteExpense(id) {
-    // Use == (loose equality) to handle numeric DB id vs string passed from onclick
-    expenses = expenses.filter(exp => exp.id != id);
-    setupTimeSlider();
-    updateUI();
+window.deleteExpense = async function(id) {
     try {
-        const res = await fetch(`${API_URL}/expenses/${id}`, { method: 'DELETE' });
-        if (!res.ok) throw new Error('Delete failed');
-        localStorage.setItem('expense_data_cache', JSON.stringify(expenses));
+        const res = await authorizedFetch(`${CORE_API_URL}/expenses/${id}`, { 
+            method: 'DELETE'
+        });
+        if (res && res.ok) {
+            expenses = expenses.filter(exp => exp.id != id);
+            localStorage.setItem('expense_data_cache', JSON.stringify(expenses));
+            setupTimeSlider(); // Re-setup slider as expenses length changed
+            updateUI();
+        } else if (res) {
+            throw new Error('Delete failed');
+        }
     } catch (err) {
+        console.error('Delete failed:', err);
         // OFFLINE DELETION SUPPORT
+        // If server is unreachable, delete from local cache and update UI
+        expenses = expenses.filter(exp => exp.id != id);
         localStorage.setItem('expense_data_cache', JSON.stringify(expenses));
+        setupTimeSlider(); // Re-setup slider as expenses length changed
+        updateUI();
         showApiError('Server unreachable. Deleted from offline cache! 🛜');
     }
-}
-window.deleteExpense = deleteExpense; // Expose for inline onclick handlers
+};
 
 function showApiError(msg) {
     alertBanner.className = 'alert-banner danger';
@@ -440,29 +571,55 @@ function updateUI() {
     if (safeBudget > 0) {
         const pct = Math.min((totalSpent / safeBudget) * 100, 100);
         progressBar.style.width = `${pct}%`;
-        if (pct < 70) progressBar.className = 'progress-bar progress-safe';
-        else if (pct < 90) progressBar.className = 'progress-bar progress-warning';
-        else progressBar.className = 'progress-bar progress-danger';
+        if      (pct < 50)  progressBar.className = 'budget-progress-fill progress-safe';
+        else if (pct < 75)  progressBar.className = 'budget-progress-fill progress-caution';
+        else if (pct < 90)  progressBar.className = 'budget-progress-fill progress-warning';
+        else                progressBar.className = 'budget-progress-fill progress-danger';
     } else { progressBar.style.width = '0%'; }
 
-    // FINANCIAL REALITY ENGINE (Emotion System)
+    // ══════════════════════════════════════════════════════════
+    //  FINANCIAL REALITY ENGINE — 4-Tier Escalation System
+    //  safe(0-50%) → caution(50-75%) → warning(75-90%) → danger(90%+)
+    // ══════════════════════════════════════════════════════════
     let realityState = 'safe';
     const usagePct = safeBudget > 0 ? (totalSpent / safeBudget) * 100 : 0;
-    
-    if (usagePct >= 80 && usagePct < 100) realityState = 'warning';
-    else if (usagePct >= 100 && safeBudget > 0) realityState = 'danger';
-    
+
+    if      (usagePct >= 90  && safeBudget > 0) realityState = 'danger';
+    else if (usagePct >= 75  && safeBudget > 0) realityState = 'warning';
+    else if (usagePct >= 50  && safeBudget > 0) realityState = 'caution';
+    // else stays 'safe'
+
+    const wasInDanger  = document.body.classList.contains('reality-danger');
+    const wasInWarning = document.body.classList.contains('reality-warning');
+    const wasInCaution = document.body.classList.contains('reality-caution');
     document.body.className = `reality-${realityState}`;
-    
-    // Toggle Financial Collapse Overlay safely
+
+    // ── Update early warning HUD ────────────────────────────
+    updateEarlyWarningHUD(usagePct, realityState);
+
+    // ── Toggle Collapse Overlays ─────────────────────────────
     const dangerOverlay = document.getElementById('danger-overlay');
     if (dangerOverlay) {
         if (realityState === 'danger') {
             document.body.classList.add('danger-shake');
             dangerOverlay.style.display = 'block';
+            if (!wasInDanger) triggerCollapseEntrance();
+            activateCollapseOverlays(true);
+        } else if (realityState === 'warning') {
+            document.body.classList.remove('danger-shake');
+            dangerOverlay.style.display = 'none';
+            activateCollapseOverlays(false);
+            if (!wasInWarning) triggerWarningEntrance();
+        } else if (realityState === 'caution') {
+            document.body.classList.remove('danger-shake');
+            dangerOverlay.style.display = 'none';
+            activateCollapseOverlays(false);
+            if (!wasInCaution) triggerCautionEntrance();
         } else {
             document.body.classList.remove('danger-shake');
             dangerOverlay.style.display = 'none';
+            activateCollapseOverlays(false);
+            hideEarlyWarningHUD();
         }
     }
 
@@ -549,5 +706,231 @@ window.showCategoryDetails = function(category) {
 Chart.defaults.color = '#94a3b8';
 Chart.defaults.font.family = "'Inter', sans-serif";
 
+/* =========================================
+   ⚡ EARLY WARNING SYSTEM (50% → 75% → 90%+)
+   ========================================= */
+
+/** Creates/updates the warning HUD strip */
+function updateEarlyWarningHUD(pct, state) {
+    let hud = document.getElementById('early-warning-hud');
+    if (!hud) {
+        hud = document.createElement('div');
+        hud.id = 'early-warning-hud';
+        document.body.appendChild(hud);
+    }
+
+    const cfg = {
+        safe:    { display: 'none' },
+        caution: {
+            display: 'flex',
+            bg: 'linear-gradient(90deg,rgba(245,158,11,0.15),rgba(245,158,11,0.05))',
+            border: 'rgba(245,158,11,0.4)',
+            icon: '⚡',
+            msg: `Budget at <strong>${pct.toFixed(0)}%</strong> — spending velocity is HIGH. Slow down now.`,
+            color: '#fcd34d',
+            anim: 'none',
+        },
+        warning: {
+            display: 'flex',
+            bg: 'linear-gradient(90deg,rgba(239,68,68,0.2),rgba(239,68,68,0.07))',
+            border: 'rgba(239,68,68,0.5)',
+            icon: '🔥',
+            msg: `<strong>CRITICAL:</strong> ${pct.toFixed(0)}% budget consumed! Collapse in ${(100 - pct).toFixed(0)}% more.`,
+            color: '#fca5a5',
+            anim: 'hudPulse 1.5s ease-in-out infinite alternate',
+        },
+        danger: {
+            display: 'none', // Banner takes over at danger
+        },
+    };
+
+    const c = cfg[state];
+    if (!c || c.display === 'none') { hud.style.display = 'none'; return; }
+
+    hud.style.cssText = `
+        display:${c.display};
+        position:fixed;
+        bottom:24px;
+        left:50%;
+        transform:translateX(-50%);
+        background:${c.bg};
+        border:1px solid ${c.border};
+        border-radius:40px;
+        padding:10px 22px;
+        gap:10px;
+        align-items:center;
+        z-index:9000;
+        font-size:0.88rem;
+        color:${c.color};
+        font-weight:600;
+        backdrop-filter:blur(20px);
+        box-shadow:0 8px 40px rgba(0,0,0,0.6),0 0 0 1px ${c.border};
+        animation:${c.anim};
+        white-space:nowrap;
+        font-family:var(--font, 'Inter', sans-serif);
+        letter-spacing:0.2px;
+        max-width:90vw;
+    `;
+    hud.innerHTML = `<span style="font-size:1.2rem">${c.icon}</span><span>${c.msg}</span>`;
+}
+
+function hideEarlyWarningHUD() {
+    const hud = document.getElementById('early-warning-hud');
+    if (hud) hud.style.display = 'none';
+}
+
+/** 50%: Subtle caution entrance — soft amber flash */
+function triggerCautionEntrance() {
+    // Amber flash
+    const flash = document.createElement('div');
+    flash.style.cssText = 'position:fixed;inset:0;z-index:99990;background:rgba(245,158,11,0.12);pointer-events:none;transition:opacity 0.6s ease;';
+    document.body.appendChild(flash);
+    setTimeout(() => { flash.style.opacity = '0'; setTimeout(() => flash.remove(), 700); }, 200);
+
+    // Soft vibration
+    if (navigator.vibrate) navigator.vibrate([80, 40, 80]);
+
+    // Gentle warning sound
+    try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(520, ctx.currentTime);
+        osc.frequency.linearRampToValueAtTime(380, ctx.currentTime + 0.4);
+        gain.gain.setValueAtTime(0.25, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.5);
+        osc.start(); osc.stop(ctx.currentTime + 0.5);
+    } catch(e) {}
+    console.warn('⚡ Caution: 50% budget consumed');
+}
+
+/** 75%: Dramatic warning entrance — orange pulse + stronger rumble */
+function triggerWarningEntrance() {
+    // Orange vignette burst
+    const flash = document.createElement('div');
+    flash.style.cssText = 'position:fixed;inset:0;z-index:99990;background:rgba(239,68,68,0.18);pointer-events:none;transition:opacity 0.5s ease;';
+    document.body.appendChild(flash);
+    setTimeout(() => { flash.style.opacity = '0'; setTimeout(() => flash.remove(), 600); }, 280);
+
+    // Medium shake burst
+    const shell = document.querySelector('.app-shell');
+    if (shell) {
+        shell.style.animation = 'collapseShake 0.14s cubic-bezier(.36,.07,.19,.97) 8';
+        setTimeout(() => { shell.style.animation = ''; }, 1200);
+    }
+
+    // Stronger vibration
+    if (navigator.vibrate) navigator.vibrate([150, 60, 150, 60, 300]);
+
+    // Warning alarm
+    try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        [[660, 0, 0.2, 0.35], [440, 0.28, 0.2, 0.3]].forEach(([freq, st, dur, g]) => {
+            const osc = ctx.createOscillator(); const gn = ctx.createGain();
+            osc.connect(gn); gn.connect(ctx.destination);
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(freq, ctx.currentTime + st);
+            gn.gain.setValueAtTime(g, ctx.currentTime + st);
+            gn.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + st + dur);
+            osc.start(ctx.currentTime + st); osc.stop(ctx.currentTime + st + dur + 0.05);
+        });
+    } catch(e) {}
+    console.warn('🔥 Warning: 75% budget consumed');
+}
+
+/* =========================================
+   🚨 FINANCIAL COLLAPSE CINEMATIC ENGINE
+   ========================================= */
+
+/**
+ * activateCollapseOverlays(on)
+ * Toggles the always-on visual overlays while the collapse state is active.
+ */
+function activateCollapseOverlays(on) {
+    const glitch   = document.getElementById('collapse-glitch-overlay');
+    const vignette = document.getElementById('collapse-vignette');
+    const banner   = document.getElementById('collapse-banner');
+    if (glitch)   glitch.classList.toggle('active', on);
+    if (vignette) vignette.classList.toggle('active', on);
+    if (banner)   banner.classList.toggle('show', on);
+}
+
+/**
+ * triggerCollapseEntrance()
+ * Fires ONCE when the budget first crosses 100%.
+ * Delivers: vibration pattern, alarm sound, white flash, screen shake burst.
+ */
+function triggerCollapseEntrance() {
+    // ── 1. Device vibration (mobile & some laptops) ─────────────
+    if (navigator.vibrate) {
+        // Aggressive pattern: vibrate-pause-vibrate (feel like two big knocks)
+        navigator.vibrate([300, 100, 300, 100, 500, 100, 200, 50, 200, 50, 800]);
+    }
+
+    // ── 2. Alarm sound via Web Audio API ────────────────────────
+    try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+
+        const playBeep = (freq, startTime, duration, gain = 0.4) => {
+            const osc = ctx.createOscillator();
+            const gainNode = ctx.createGain();
+            osc.connect(gainNode);
+            gainNode.connect(ctx.destination);
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(freq, startTime);
+            osc.frequency.exponentialRampToValueAtTime(freq * 0.5, startTime + duration);
+            gainNode.gain.setValueAtTime(gain, startTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+            osc.start(startTime);
+            osc.stop(startTime + duration);
+        };
+
+        // Three descending alarm blasts
+        playBeep(880, ctx.currentTime,        0.25, 0.5);
+        playBeep(660, ctx.currentTime + 0.30, 0.25, 0.45);
+        playBeep(440, ctx.currentTime + 0.60, 0.40, 0.4);
+        // Low warning rumble
+        playBeep(110, ctx.currentTime + 0.65, 0.6,  0.3);
+
+    } catch(e) {
+        console.warn('Web Audio not supported:', e);
+    }
+
+    // ── 3. White flash → red tint sequence ─────────────────────
+    const flash = document.createElement('div');
+    flash.style.cssText = `
+        position:fixed; inset:0; z-index:99999;
+        background:white; pointer-events:none;
+        animation: none; opacity:1;
+        transition: opacity 0.15s ease;
+    `;
+    document.body.appendChild(flash);
+    // Flash white → fade to red → disappear
+    requestAnimationFrame(() => {
+        flash.style.background = 'rgba(220,0,0,0.5)';
+        flash.style.opacity = '1';
+        setTimeout(() => {
+            flash.style.opacity = '0';
+            setTimeout(() => flash.remove(), 200);
+        }, 120);
+    });
+
+    // ── 4. Hyper-shake burst for 1 second then settle to normal shake ──
+    document.body.style.setProperty('--collapse-intensity', '1');
+    const shell = document.querySelector('.app-shell');
+    if (shell) {
+        shell.style.animation = 'collapseShake 0.08s cubic-bezier(.36,.07,.19,.97) infinite';
+        setTimeout(() => {
+            // Settle back to the CSS class-controlled shake speed
+            shell.style.animation = '';
+        }, 1200);
+    }
+
+    console.warn('🚨 FINANCIAL COLLAPSE TRIGGERED');
+}
+
 init();
+
 
